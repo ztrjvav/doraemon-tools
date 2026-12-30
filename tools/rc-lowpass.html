@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RC 低通 = FL 里的 low-pass</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#101827;color:#eef3ff;padding:20px}
+.wrap{max-width:860px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}.sub{color:#9fb2d8;font-size:14px;margin-bottom:16px;line-height:1.6}
+.card{background:#18263f;border:1px solid #2a4066;border-radius:16px;padding:16px;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:12px;margin:12px 0}.row label{width:86px;color:#c9d7f5;font-size:14px}
+.row output{width:118px;text-align:right;font-variant-numeric:tabular-nums;color:#ffd28a;font-weight:700}
+input[type=range]{flex:1;accent-color:#e23b3b;height:28px}
+.big{font-size:30px;font-weight:800}.big span{color:#ff6b6b}
+.formula{color:#9fb2d8;font-size:14px;margin-top:4px}
+canvas{width:100%;height:220px;display:block;background:#0b1220;border-radius:12px}
+button{border:1px solid #35507f;background:#18263f;color:#dbe7ff;border-radius:999px;padding:9px 16px;cursor:pointer;font-size:14px;margin:0 8px 8px 0}
+button.play{background:#e23b3b;border-color:#e23b3b;color:#fff;font-weight:700}
+.tip{color:#9fb2d8;font-size:13px;line-height:1.7;margin:10px 0 0}
+b{color:#ffd28a}
+</style></head><body><div class="wrap">
+<h1>🎛️ RC 低通 = FL 里的 low-pass</h1>
+<div class="sub">你编曲时拧的那个 cutoff，电路里就是一个电阻加一个电容。拖 R 和 C，听 Ebmaj9 一点点变闷，顺便看截止频率怎么跑。</div>
+
+<div class="card">
+<div class="row"><label>电阻 R</label><input id="r" type="range" min="2" max="5" step="0.01" value="3.3"><output id="ro"></output></div>
+<div class="row"><label>电容 C</label><input id="c" type="range" min="-9" max="-5" step="0.01" value="-7"><output id="co"></output></div>
+<div class="big">f<sub>c</sub> = <span id="fc"></span></div>
+<div class="formula">f<sub>c</sub> = 1 / (2πRC)　·　在 f<sub>c</sub> 处衰减 <b>−3 dB</b>，相位滞后 <b>45°</b>，再往上每十倍频多衰减 <b>20 dB</b>（一阶）。</div>
+</div>
+
+<div class="card"><canvas id="bode" width="800" height="220"></canvas>
+<p class="tip">横轴频率（对数），纵轴增益 dB。红点就是 f<sub>c</sub>：它左边的音基本原样通过，右边的被越压越低——所以 lo-fi 那种“隔着墙听”的闷，就是把 f<sub>c</sub> 拧到几百 Hz。</p></div>
+
+<button class="play" id="play">▶ 播放 Ebmaj9，边拖边听</button>
+<button data-fc="8000">明亮 · 8 kHz</button>
+<button data-fc="800">lo-fi 闷闷的 · 800 Hz</button>
+<button data-fc="200">水下 · 200 Hz</button>
+<p class="tip" id="note"></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let ctx=null,filter=null,timer=null,playing=false;
+const fmtR=r=>r>=1000?(r/1000).toFixed(r>=10000?0:2)+" kΩ":r.toFixed(0)+" Ω";
+const fmtC=c=>c>=1e-6?(c*1e6).toFixed(2)+" µF":(c*1e9).toFixed(0)+" nF";
+const fmtF=f=>f>=1000?(f/1000).toFixed(2)+" kHz":f.toFixed(0)+" Hz";
+function vals(){const R=Math.pow(10,+$("r").value),C=Math.pow(10,+$("c").value);return{R,C,fc:1/(2*Math.PI*R*C)}}
+function draw(fc){
+ const cv=$("bode"),g=cv.getContext("2d"),W=cv.width,H=cv.height;
+ g.clearRect(0,0,W,H);
+ const x0=54,x1=W-16,y0=14,y1=H-34,fmin=20,fmax=20000;
+ const X=f=>x0+(Math.log10(f/fmin)/Math.log10(fmax/fmin))*(x1-x0);
+ const Y=db=>y0+((3-db)/43)*(y1-y0);
+ g.strokeStyle="#26365a";g.fillStyle="#8fa5cc";g.font="12px sans-serif";g.lineWidth=1;
+ [100,1000,10000].forEach(f=>{g.beginPath();g.moveTo(X(f),y0);g.lineTo(X(f),y1);g.stroke();g.fillText(fmtF(f),X(f)-16,H-12)});
+ [0,-10,-20,-30,-40].forEach(db=>{g.beginPath();g.moveTo(x0,Y(db));g.lineTo(x1,Y(db));g.stroke();g.fillText(db+" dB",4,Y(db)+4)});
+ g.strokeStyle="#ffb84d";g.lineWidth=3;g.beginPath();
+ for(let i=0;i<=200;i++){const f=fmin*Math.pow(fmax/fmin,i/200);
+  const db=-10*Math.log10(1+(f/fc)*(f/fc));
+  i?g.lineTo(X(f),Y(db)):g.moveTo(X(f),Y(db))}
+ g.stroke();
+ if(fc>=fmin&&fc<=fmax){g.fillStyle="#ff5252";g.beginPath();g.arc(X(fc),Y(-3.01),6,0,7);g.fill();
+  g.fillStyle="#ffd28a";g.fillText("fc "+fmtF(fc),Math.min(X(fc)+10,W-110),Y(-3.01)-10)}
+}
+function render(){
+ const{R,C,fc}=vals();
+ $("ro").textContent=fmtR(R);$("co").textContent=fmtC(C);$("fc").textContent=fmtF(fc);
+ draw(fc);
+ if(filter)filter.frequency.setTargetAtTime(Math.min(18000,Math.max(40,fc)),ctx.currentTime,0.03);
+ $("note").textContent=fc<60?"这个 fc 已经低到基本只剩震动感了，耳朵听的和图上画的开始分家。":
+  fc>16000?"fc 高过大多数人耳能听的范围，拧了跟没拧差不多——这就是为什么采样率要留余量。":"";
+}
+function chord(){
+ const t=ctx.currentTime;
+ [51,55,58,62,65,70].forEach((m,i)=>{
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type="sawtooth";o.frequency.value=440*Math.pow(2,(m-69)/12);
+  g.gain.setValueAtTime(0,t+i*0.09);
+  g.gain.linearRampToValueAtTime(0.07,t+i*0.09+0.03);
+  g.gain.exponentialRampToValueAtTime(0.001,t+i*0.09+2.4);
+  o.connect(g).connect(filter);o.start(t+i*0.09);o.stop(t+i*0.09+2.5);
+ });
+}
+$("play").onclick=()=>{
+ if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();
+  filter=ctx.createBiquadFilter();filter.type="lowpass";filter.Q.value=0.707;
+  const master=ctx.createGain();master.gain.value=0.9;
+  filter.connect(master).connect(ctx.destination);render()}
+ if(playing){clearInterval(timer);playing=false;$("play").textContent="▶ 播放 Ebmaj9，边拖边听"}
+ else{ctx.resume();chord();timer=setInterval(chord,2600);playing=true;$("play").textContent="⏸ 停"}
+};
+document.querySelectorAll("[data-fc]").forEach(b=>b.onclick=()=>{
+ const target=+b.dataset.fc,C=1e-7,R=1/(2*Math.PI*target*C);
+ $("c").value=-7;$("r").value=Math.log10(R);render();
+});
+$("r").oninput=render;$("c").oninput=render;render();
+</script></body></html>
