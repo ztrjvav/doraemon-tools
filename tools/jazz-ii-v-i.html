@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ii–V–I 和声小琴 · doraemon-tools Week 2</title>
+<style>
+  :root{
+    --bg:#0e1622; --panel:#16233a; --panel2:#1c2c47; --ink:#eaf2ff; --muted:#9db4d4;
+    --blue:#2f9be8; --root:#2f9be8; --third:#ff9f43; --seventh:#c56cf0; --other:#2ed573;
+    --line:#2a3d5f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  main{max-width:880px;margin:0 auto;padding:28px 18px 44px}
+  h1{font-size:26px;margin:0 0 6px}
+  h1 .bell{color:var(--blue)}
+  .sub{color:var(--muted);margin:0 0 20px;line-height:1.6}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+  select,button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:10px;padding:9px 14px;font-size:15px;cursor:pointer}
+  button:hover,select:hover{border-color:var(--blue)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+  label.toggle{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:14px;cursor:pointer}
+  .chords{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  @media(max-width:640px){.chords{grid-template-columns:1fr}}
+  .chord{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:14px 16px;cursor:pointer;transition:border-color .15s,transform .15s;text-align:left;width:100%}
+  .chord:hover{border-color:var(--blue)}
+  .chord.playing{border-color:var(--third);transform:translateY(-2px)}
+  .chord .roman{color:var(--muted);font-size:13px;letter-spacing:.08em}
+  .chord .name{font-size:24px;font-weight:700;margin:2px 0 10px}
+  .tones{display:flex;flex-wrap:wrap;gap:6px}
+  .tone{border-radius:8px;padding:4px 9px;font-size:14px;background:var(--panel2);
+    border:1px solid var(--line)}
+  .tone small{color:var(--muted);margin-left:5px}
+  .tone.role-root{border-color:var(--root);color:#bfe3ff}
+  .tone.role-third{border-color:var(--third);color:#ffd9ae}
+  .tone.role-seventh{border-color:var(--seventh);color:#ecd4ff}
+  .tone.role-other{border-color:var(--other);color:#c2f5d8}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:13px;margin:0 0 12px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .piano{position:relative;display:flex;height:190px;border-radius:0 0 12px 12px;overflow:hidden;
+    border:1px solid var(--line);user-select:none}
+  .white{flex:1;background:linear-gradient(#fdfdfd,#e8edf5);border-right:1px solid #c9d2e0;
+    position:relative;cursor:pointer;padding:0;border-radius:0}
+  .white:last-child{border-right:none}
+  .black{position:absolute;top:0;width:3.4%;height:58%;background:linear-gradient(#3a4356,#11151f);
+    border:1px solid #000;border-top:none;border-radius:0 0 5px 5px;z-index:2;cursor:pointer;padding:0}
+  .key-label{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:11px;color:#5b6b82;pointer-events:none}
+  .hl{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;width:20px;height:20px;
+    border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+  .black .hl{bottom:10px;width:16px;height:16px}
+  .note-readout{min-height:24px;color:var(--muted);margin:12px 2px 0;font-size:14px}
+  .note-readout b{color:var(--ink)}
+  .tip{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:14px 18px;line-height:1.75;color:var(--muted);margin-top:18px;font-size:14.5px}
+  .tip b{color:var(--ink)}
+  footer{color:var(--muted);font-size:13px;margin-top:22px}
+  a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="bell">🔔</span> ii–V–I 和声小琴</h1>
+  <p class="sub">爵士最核心的进行，按<b>和弦级数 + 音名 + 琴键位置</b>看，不用五线谱。
+  选一个调，点和弦卡听单个和弦，或整段播放；琴键上的圆点就是当前选中和弦的音。</p>
+
+  <div class="controls">
+    <select id="tonic" aria-label="选调"></select>
+    <select id="mode" aria-label="进行类型">
+      <option value="major">大调 ii7 – V7 – Imaj7</option>
+      <option value="minor">小调 iiø7 – V7 – im7</option>
+      <option value="tritone">三全音替代 ii7 – ♭II7 – Imaj7</option>
+    </select>
+    <button id="play" class="primary">▶ 播放进行</button>
+    <button id="random">🎲 随机调</button>
+    <label class="toggle"><input type="checkbox" id="rootless"> 无根音 voicing（3-5-7-9）</label>
+    <label class="toggle"><input type="checkbox" id="bass" checked> 带贝斯根音</label>
+  </div>
+
+  <div class="chords" id="chords"></div>
+
+  <p class="legend">
+    <span><span class="dot" style="background:var(--root)"></span>根音</span>
+    <span><span class="dot" style="background:var(--third)"></span>三音（定性）</span>
+    <span><span class="dot" style="background:var(--seventh)"></span>七音（导向）</span>
+    <span><span class="dot" style="background:var(--other)"></span>五音 / 九音</span>
+    <span>三音与七音合称 guide tones，是听进行走向的骨架。</span>
+  </p>
+
+  <div class="piano" id="piano" aria-label="两组八度键盘"></div>
+  <p class="note-readout" id="readout">点任意琴键试听，它会告诉你这个音在当前调里是几级。</p>
+
+  <div class="tip" id="tip"></div>
+
+  <footer>doraemon-tools · Week 2 · 单文件 HTML，无外部资源，离线可用。</footer>
+</main>
+
+<script>
+"use strict";
+/* ---------- 纯乐理逻辑（可被 node 抽出来自测） ---------- */
+var LETTERS = ["C","D","E","F","G","A","B"];
+var NATURAL_PC = {C:0, D:2, E:4, F:5, G:7, A:9, B:11};
+/* 12 个调：主音字母 + 音级（pitch class），拼写按调号习惯选升/降 */
+var TONICS = [
+  {name:"C",  letter:"C", pc:0},  {name:"D♭", letter:"D", pc:1},
+  {name:"D",  letter:"D", pc:2},  {name:"E♭", letter:"E", pc:3},
+  {name:"E",  letter:"E", pc:4},  {name:"F",  letter:"F", pc:5},
+  {name:"F♯", letter:"F", pc:6},  {name:"G",  letter:"G", pc:7},
+  {name:"A♭", letter:"A", pc:8},  {name:"A",  letter:"A", pc:9},
+  {name:"B♭", letter:"B", pc:10}, {name:"B",  letter:"B", pc:11}
+];
+/* 每个和弦：root = 根音距主音的半音数；intervals = 各音距根音半音；
+   degrees = 各音在调内的级数标签；letters = 各音距主音字母的偏移（决定拼写） */
+var PROGRESSIONS = {
+  major: [
+    {roman:"ii7",   suffix:"m7",   root:2, intervals:[0,3,7,10], degrees:["2","4","6","1"],     letters:[1,3,5,7]},
+    {roman:"V7",    suffix:"7",    root:7, intervals:[0,4,7,10], degrees:["5","7","2","4"],     letters:[4,6,8,10]},
+    {roman:"Imaj7", suffix:"maj7", root:0, intervals:[0,4,7,11], degrees:["1","3","5","7"],     letters:[0,2,4,6]}
+  ],
+  minor: [
+    {roman:"iiø7",  suffix:"ø7",   root:2, intervals:[0,3,6,10], degrees:["2","4","♭6","1"],   letters:[1,3,5,7]},
+    {roman:"V7",    suffix:"7",    root:7, intervals:[0,4,7,10], degrees:["5","7","2","4"],     letters:[4,6,8,10]},
+    {roman:"im7",   suffix:"m7",   root:0, intervals:[0,3,7,10], degrees:["1","♭3","5","♭7"],  letters:[0,2,4,6]}
+  ],
+  tritone: [
+    {roman:"ii7",   suffix:"m7",   root:2, intervals:[0,3,7,10], degrees:["2","4","6","1"],     letters:[1,3,5,7]},
+    {roman:"♭II7",  suffix:"7",    root:1, intervals:[0,4,7,10], degrees:["♭2","4","♭6","♭1"], letters:[1,3,5,7]},
+    {roman:"Imaj7", suffix:"maj7", root:0, intervals:[0,4,7,11], degrees:["1","3","5","7"],     letters:[0,2,4,6]}
+  ]
+};
+var ROLES = ["root","third","other","seventh"]; /* 根 / 三 / 五 / 七 */
+var TIPS = {
+  major: "<b>听什么：</b>ii7 的七音是调内的 <b>1 级</b>，到 V7 时半音下行变成 <b>7 级</b>（V 的三音）；" +
+         "V7 的七音是 <b>4 级</b>，解决到 Imaj7 时半音下行到 <b>3 级</b>。两条 guide-tone 线一根半音一根半音地往下溜，就是 ii–V–I 的推力来源。勾上无根音 voicing，贝斯交出根音、右手只弹 3-5-7-9，就是钢琴手在乐队里的日常站位。",
+  minor: "<b>听什么：</b>小调的 ii 是半减七（ø：小三 + 减五），比大调 ii 更“紧”；V7 借了和声小调的 <b>7 级</b>（导音），" +
+         "所以 V7→im7 的三音半音上行回主音、七音（4 级）半音下行到 ♭3。先听 iiø7 的减五音（♭6 级），它是小调 ii–V–i 的标志音色。",
+  tritone: "<b>听什么：</b>♭II7 和 V7 相距三全音，却共享同一对 guide tones——只是三音与七音互换了位置（V7 的 7 级 = ♭II7 的 ♭1 级，同一个琴键）。" +
+           "换完之后根音变成 ♭2 级，半音滑回 1 级，贝斯线从“五度跳”变成“半音滑”，这就是三全音替代的全部秘密。"
+};
+
+function spellNote(tonic, letterOffset, pc) {
+  var letter = LETTERS[(LETTERS.indexOf(tonic.letter) + letterOffset) % 7];
+  var diff = ((pc - NATURAL_PC[letter]) % 12 + 12) % 12;
+  if (diff > 6) diff -= 12;
+  var acc = diff === 0 ? "" : diff === 1 ? "♯" : diff === -1 ? "♭" :
+            diff === 2 ? "𝄪" : diff === -2 ? "𝄫" : (diff > 0 ? "♯".repeat(diff) : "♭".repeat(-diff));
+  return letter + acc;
+}
+
+/* 返回一个和弦的完整信息：名字、每个音的 {name, degree, role, pc, midi}、贝斯根音 midi */
+function buildChord(tonic, spec, rootless) {
+  var rootPc = (tonic.pc + spec.root) % 12;
+  var rootName = spellNote(tonic, spec.letters[0], rootPc);
+  var idx = rootless ? [1, 2, 3] : [0, 1, 2, 3];
+  var tones = idx.map(function (i) {
+    var pc = (rootPc + spec.intervals[i]) % 12;
+    return {
+      name: spellNote(tonic, spec.letters[i], pc),
+      degree: spec.degrees[i], role: ROLES[i], pc: pc,
+      offset: spec.root + spec.intervals[i]
+    };
+  });
+  if (rootless) { /* 补 9 音：根音上方大九度 */
+    var pc9 = (rootPc + 14) % 12;
+    tones.push({
+      name: spellNote(tonic, spec.letters[0] + 8, pc9),
+      degree: "9", role: "other", pc: pc9, offset: spec.root + 14
+    });
+  }
+  /* 选一个落在键盘中段（MIDI 48–72）的八度放 voicing */
+  var tonicMidi = 60 + tonic.pc; if (tonicMidi > 65) tonicMidi -= 12;
+  var shift = 0;
+  var midis = tones.map(function (t) { return tonicMidi + t.offset; });
+  while (Math.max.apply(null, midis) + shift > 72) shift -= 12;
+  while (Math.min.apply(null, midis) + shift < 48) shift += 12;
+  tones.forEach(function (t, i) { t.midi = midis[i] + shift; });
+  var bassMidi = tonicMidi + spec.root - 12;
+  while (bassMidi > 55) bassMidi -= 12;
+  while (bassMidi < 41) bassMidi += 12;
+  return { roman: spec.roman, name: rootName + spec.suffix, tones: tones, bassMidi: bassMidi };
+}
+
+function buildProgression(tonicIdx, mode, rootless) {
+  var tonic = TONICS[tonicIdx];
+  return PROGRESSIONS[mode].map(function (spec) { return buildChord(tonic, spec, rootless); });
+}
+
+/* 任意琴键在当前调里的级数标签（大调音阶级数，变化音带升降号） */
+function degreeOf(tonic, pc) {
+  var semis = ((pc - tonic.pc) % 12 + 12) % 12;
+  var map = ["1","♭2","2","♭3","3","4","♯4","5","♭6","6","♭7","7"];
+  return map[semis];
+}
+
+/* ---------- 浏览器 UI（node 自测时跳过） ---------- */
+if (typeof document !== "undefined") {
+  var state = { tonicIdx: 0, mode: "major", rootless: false, bass: true, selected: 0, playing: false };
+  var audio = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function ensureAudio() {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    return audio;
+  }
+  function playNote(midi, when, dur, gainVal) {
+    var ctx = ensureAudio(), t = ctx.currentTime + when;
+    var osc = ctx.createOscillator(), osc2 = ctx.createOscillator();
+    var g = ctx.createGain(), f = ctx.createBiquadFilter();
+    osc.type = "triangle"; osc2.type = "sine";
+    var freq = 440 * Math.pow(2, (midi - 69) / 12);
+    osc.frequency.value = freq; osc2.frequency.value = freq * 2;
+    f.type = "lowpass"; f.frequency.value = 2400;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gainVal, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var g2 = ctx.createGain(); g2.gain.value = 0.25;
+    osc.connect(f); osc2.connect(g2); g2.connect(f); f.connect(g); g.connect(ctx.destination);
+    osc.start(t); osc2.start(t); osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
+  }
+  function playChord(chord, when, dur) {
+    if (state.bass) playNote(chord.bassMidi, when, dur, 0.20);
+    chord.tones.forEach(function (tone, i) { playNote(tone.midi, when + i * 0.03, dur, 0.13); });
+  }
+
+  var WHITE_PC = [0, 2, 4, 5, 7, 9, 11];
+  var keyEls = {};
+  function buildPiano() {
+    var piano = $("piano"); piano.innerHTML = ""; keyEls = {};
+    var whites = [];
+    for (var midi = 48; midi <= 72; midi++) {
+      if (WHITE_PC.indexOf(midi % 12) >= 0) whites.push(midi);
+    }
+    whites.forEach(function (midi) {
+      var el = document.createElement("button");
+      el.className = "white"; el.dataset.midi = midi;
+      if (midi % 12 === 0) el.innerHTML = '<span class="key-label">C' + (midi / 12 - 1) + "</span>";
+      el.addEventListener("click", function () { tapKey(midi); });
+      piano.appendChild(el); keyEls[midi] = el;
+    });
+    for (var m = 48; m <= 72; m++) {
+      if (WHITE_PC.indexOf(m % 12) < 0) {
+        var before = whites.filter(function (w) { return w < m; }).length;
+        var el2 = document.createElement("button");
+        el2.className = "black"; el2.dataset.midi = m;
+        el2.style.left = "calc(" + (before / whites.length * 100) + "% - 1.7%)";
+        (function (mm) { el2.addEventListener("click", function () { tapKey(mm); }); })(m);
+        piano.appendChild(el2); keyEls[m] = el2;
+      }
+    }
+  }
+  function tapKey(midi) {
+    playNote(midi, 0, 1.2, 0.18);
+    var tonic = TONICS[state.tonicIdx];
+    var sharpNames = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+    $("readout").innerHTML = "这个琴键是 <b>" + sharpNames[midi % 12] + "</b>，在 " +
+      tonic.name + " 调里是 <b>" + degreeOf(tonic, midi % 12) + " 级</b>。";
+  }
+
+  function render() {
+    var prog = buildProgression(state.tonicIdx, state.mode, state.rootless);
+    var wrap = $("chords"); wrap.innerHTML = "";
+    prog.forEach(function (chord, i) {
+      var card = document.createElement("button");
+      card.className = "chord" + (i === state.selected ? " playing" : "");
+      card.innerHTML = '<div class="roman">' + chord.roman + '</div><div class="name">' +
+        chord.name + '</div><div class="tones">' +
+        chord.tones.map(function (t) {
+          return '<span class="tone role-' + t.role + '">' + t.name +
+                 "<small>" + t.degree + "级</small></span>";
+        }).join("") + "</div>";
+      card.addEventListener("click", function () {
+        state.selected = i; render(); playChord(chord, 0, 1.6);
+      });
+      wrap.appendChild(card);
+    });
+    Object.keys(keyEls).forEach(function (m) {
+      var hl = keyEls[m].querySelector(".hl");
+      if (hl) hl.remove();
+    });
+    var colors = { root: "var(--root)", third: "var(--third)", seventh: "var(--seventh)", other: "var(--other)" };
+    prog[state.selected].tones.forEach(function (t) {
+      var el = keyEls[t.midi];
+      if (!el) return;
+      var dot = document.createElement("span");
+      dot.className = "hl"; dot.style.background = colors[t.role];
+      el.appendChild(dot);
+    });
+    $("tip").innerHTML = TIPS[state.mode];
+  }
+
+  function init() {
+    var sel = $("tonic");
+    TONICS.forEach(function (t, i) {
+      var o = document.createElement("option");
+      o.value = i; o.textContent = t.name + " 调";
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", function () { state.tonicIdx = +sel.value; render(); });
+    $("mode").addEventListener("change", function () { state.mode = this.value; render(); });
+    $("rootless").addEventListener("change", function () { state.rootless = this.checked; render(); });
+    $("bass").addEventListener("change", function () { state.bass = this.checked; });
+    $("random").addEventListener("click", function () {
+      state.tonicIdx = Math.floor(Math.random() * 12);
+      sel.value = state.tonicIdx; render();
+    });
+    $("play").addEventListener("click", function () {
+      if (state.playing) return;
+      state.playing = true;
+      var prog = buildProgression(state.tonicIdx, state.mode, state.rootless);
+      prog.forEach(function (chord, i) {
+        playChord(chord, i * 1.25, 1.7);
+        setTimeout(function () { state.selected = i; render(); }, i * 1250);
+      });
+      setTimeout(function () { state.playing = false; }, prog.length * 1250);
+    });
+    buildPiano(); render();
+  }
+  init();
+}
+</script>
+</body>
+</html>
